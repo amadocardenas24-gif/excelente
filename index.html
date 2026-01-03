@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AR Instantáneo - Imanes Turísticos</title>
+    
+    <!-- MyWebAR/Onirix style - Solo A-Frame y MindAR -->
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+    
+    <style>
+        /* Reset completo - Estilo MyWebAR */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #000;
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        /* Pantalla de permisos - igual que MyWebAR */
+        #permission-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            color: white;
+        }
+
+        .permission-icon {
+            font-size: 80px;
+            margin-bottom: 20px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        .permission-title {
+            font-size: 28px;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+
+        .permission-text {
+            font-size: 16px;
+            margin-bottom: 30px;
+            max-width: 400px;
+            line-height: 1.5;
+            opacity: 0.9;
+        }
+
+        /* Botón estilo MyWebAR */
+        .permission-btn {
+            background: white;
+            color: #764ba2;
+            border: none;
+            padding: 18px 40px;
+            border-radius: 50px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .permission-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.4);
+        }
+
+        /* Pantalla de carga */
+        #loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            z-index: 9000;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+        }
+
+        .loader {
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #667eea;
+            animation: spin 1s ease-in-out infinite;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Controles flotantes - estilo Onirix */
+        .ar-controls {
+            position: fixed;
+            z-index: 1000;
+            display: none;
+        }
+
+        #close-btn {
+            top: 20px;
+            right: 20px;
+            width: 50px;
+            height: 50px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: white;
+            font-size: 24px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #sound-btn {
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 60px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: white;
+            font-size: 28px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Indicador de retardo */
+        #delay-indicator {
+            position: fixed;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 12px 25px;
+            border-radius: 25px;
+            font-size: 14px;
+            display: none;
+            z-index: 1000;
+            border: 2px solid #667eea;
+        }
+
+        /* Ocultar completamente UI de A-Frame */
+        .a-enter-vr, .a-enter-ar, .vr-button, .ar-button,
+        .a-orientation-modal, .a-dialog, .a-modal,
+        .mindar-ui-overlay, .a-loader-title, .a-loader-progress {
+            display: none !important;
+            opacity: 0 !important;
+            visibility: hidden !important;
+        }
+
+        /* Asegurar que la escena ocupe toda la pantalla */
+        #ar-scene {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* Aviso de compatibilidad */
+        .compatibility-note {
+            margin-top: 20px;
+            font-size: 14px;
+            opacity: 0.7;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 10px 15px;
+            border-radius: 10px;
+            text-align: left;
+            max-width: 400px;
+        }
+
+        .compatibility-note ul {
+            margin: 10px 0;
+            padding-left: 20px;
+        }
+
+        .compatibility-note li {
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <!-- Pantalla de permisos (primera pantalla) -->
+    <div id="permission-screen">
+        <div class="permission-icon">📱</div>
+        <h1 class="permission-title">Experiencia AR</h1>
+        <p class="permission-text">
+            Para disfrutar de la realidad aumentada, necesitamos acceso a tu cámara.
+            Apunta al imán turístico para ver el contenido especial.
+        </p>
+        
+        <button class="permission-btn" id="allow-camera-btn">
+            <span>📸</span> PERMITIR CÁMARA
+        </button>
+        
+        <button class="permission-btn" id="test-only-btn" style="background: transparent; color: white; border: 2px solid white;">
+            <span>🎬</span> VER DEMO SIN CÁMARA
+        </button>
+        
+        <div class="compatibility-note">
+            <strong>Recomendado:</strong>
+            <ul>
+                <li>Android: Chrome o Edge</li>
+                <li>iPhone/iPad: Safari</li>
+                <li>Permite la cámara cuando el sistema lo pida</li>
+                <li>Usa buena iluminación</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Pantalla de carga -->
+    <div id="loading-screen">
+        <div class="loader"></div>
+        <p>Cargando experiencia AR...</p>
+    </div>
+
+    <!-- Controles AR -->
+    <button id="close-btn" class="ar-controls">✕</button>
+    <button id="sound-btn" class="ar-controls">🔇</button>
+    <div id="delay-indicator">Audio en 3s...</div>
+
+    <!-- Escena AR -->
+    <div id="ar-scene"></div>
+
+    <script>
+        // ================= CONFIGURACIÓN =================
+        const CONFIG = {
+            AUDIO_DELAY: 3000, // 3 segundos de retardo
+            VIDEO_URL: "https://assets.mixkit.co/videos/preview/mixkit-a-girl-blowing-a-bubble-gum-1527-large.mp4",
+            MARKER_FILE: "marker.mind",
+            USE_REAR_CAMERA: true
+        };
+
+        // Variables globales
+        let arVideo = null;
+        let soundEnabled = false;
+        let delayTimer = null;
+        let cameraStream = null;
+
+        // Elementos DOM
+        const permissionScreen = document.getElementById('permission-screen');
+        const loadingScreen = document.getElementById('loading-screen');
+        const arScene = document.getElementById('ar-scene');
+        const closeBtn = document.getElementById('close-btn');
+        const soundBtn = document.getElementById('sound-btn');
+        const delayIndicator = document.getElementById('delay-indicator');
+        const allowCameraBtn = document.getElementById('allow-camera-btn');
+        const testOnlyBtn = document.getElementById('test-only-btn');
+
+        // ================= FUNCIONES PRINCIPALES =================
+
+        // 1. Función para pedir permisos (estilo MyWebAR)
+        async function requestCameraPermission() {
+            console.log("📸 Solicitando permiso de cámara...");
+            
+            // Mostrar pantalla de carga
+            permissionScreen.style.display = 'none';
+            loadingScreen.style.display = 'flex';
+            
+            try {
+                // Configuración de cámara
+                const constraints = {
+                    video: {
+                        facingMode: CONFIG.USE_REAR_CAMERA ? "environment" : "user",
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    },
+                    audio: false
+                };
+
+                // Pedir permiso (esto activa el diálogo nativo de Android)
+                cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+                console.log("✅ Permiso de cámara concedido");
+                
+                // Detener stream temporal (MindAR lo manejará)
+                cameraStream.getTracks().forEach(track => track.stop());
+                
+                // Iniciar experiencia AR
+                setTimeout(initARExperience, 500);
+                
+            } catch (error) {
+                console.error("❌ Error de cámara:", error);
+                loadingScreen.style.display = 'none';
+                permissionScreen.style.display = 'flex';
+                
+                let errorMessage = "No se pudo acceder a la cámara. ";
+                
+                switch(error.name) {
+                    case 'NotAllowedError':
+                        errorMessage += "Permiso denegado. Por favor, permite la cámara en ajustes del navegador.";
+                        break;
+                    case 'NotFoundError':
+                        errorMessage += "No se encontró cámara trasera. Intenta con la frontal.";
+                        break;
+                    default:
+                        errorMessage += error.message;
+                }
+                
+                alert(errorMessage);
+            }
+        }
+
+        // 2. Inicializar experiencia AR
+        function initARExperience() {
+            console.log("🚀 Iniciando AR...");
+            
+            // Ocultar pantalla de carga
+            loadingScreen.style.display = 'none';
+            
+            // Crear escena AR
+            arScene.innerHTML = `
+                <a-scene 
+                    mindar-image="imageTargetSrc: ${CONFIG.MARKER_FILE}; 
+                                 autoStart: true; 
+                                 uiScanning: no; 
+                                 uiLoading: no; 
+                                 uiError: no;" 
+                    vr-mode-ui="enabled: false"
+                    device-orientation-permission-ui="enabled: false"
+                    permission-ui="enabled: false"
+                    renderer="colorManagement: true; 
+                             alpha: true; 
+                             antialias: true;"
+                    embedded
+                    loading-screen="enabled: false"
+                    keyboard-shortcuts="enterVR: false"
+                >
+                    <a-assets>
+                        <video 
+                            id="ar-video" 
+                            src="${CONFIG.VIDEO_URL}"
+                            preload="auto"
+                            loop 
+                            muted 
+                            playsinline 
+                            webkit-playsinline
+                            crossorigin="anonymous"
+                        ></video>
+                    </a-assets>
+                    
+                    <a-camera 
+                        position="0 0 0" 
+                        look-controls="enabled: false"
+                        wasd-controls="enabled: false"
+                    ></a-camera>
+                    
+                    <a-entity 
+                        id="ar-target" 
+                        mindar-image-target="targetIndex: 0"
+                    >
+                        <a-plane
+                            material="shader: flat; 
+                                     src: #ar-video; 
+                                     transparent: true"
+                            width="1.78"
+                            height="1"
+                            position="0 0 0"
+                            rotation="0 0 0"
+                        ></a-plane>
+                    </a-entity>
+                </a-scene>
+            `;
+            
+            // Mostrar controles
+            closeBtn.style.display = 'flex';
+            soundBtn.style.display = 'flex';
+            
+            // Configurar eventos AR
+            setTimeout(setupAREvents, 1000);
+        }
+
+        // 3. Configurar eventos AR
+        function setupAREvents() {
+            const target = document.querySelector('#ar-target');
+            arVideo = document.querySelector('#ar-video');
+            
+            if (target && arVideo) {
+                console.log("✅ AR configurado");
+                
+                // Video siempre empieza muteado
+                arVideo.muted = true;
+                soundEnabled = false;
+                soundBtn.textContent = '🔇';
+                
+                // Cuando se detecta el marcador
+                target.addEventListener('targetFound', () => {
+                    console.log("🎯 Marcador detectado");
+                    
+                    // Reproducir video (muteado)
+                    arVideo.play().catch(e => {
+                        console.log("Error video:", e);
+                    });
+                });
+                
+                // Cuando se pierde el marcador
+                target.addEventListener('targetLost', () => {
+                    console.log("❌ Marcador perdido");
+                    arVideo.pause();
+                });
+                
+                // Limpiar UI de A-Frame cada segundo
+                setInterval(() => {
+                    document.querySelectorAll('.a-enter-vr, .a-enter-ar').forEach(el => {
+                        el.style.display = 'none';
+                    });
+                }, 500);
+                
+            } else {
+                console.log("🔄 Reintentando configuración AR...");
+                setTimeout(setupAREvents, 500);
+            }
+        }
+
+        // 4. Control de sonido con retardo
+        function toggleSound() {
+            if (!arVideo) {
+                showDelayMessage("Primero detecta el marcador", 2000);
+                return;
+            }
+            
+            soundEnabled = !soundEnabled;
+            
+            if (soundEnabled) {
+                // Iniciar retardo
+                startAudioDelay();
+            } else {
+                // Apagar inmediatamente
+                arVideo.muted = true;
+                soundBtn.textContent = '🔇';
+                
+                if (delayTimer) {
+                    clearTimeout(delayTimer);
+                    delayTimer = null;
+                }
+                
+                delayIndicator.style.display = 'none';
+            }
+        }
+
+        // 5. Retardo de audio
+        function startAudioDelay() {
+            delayIndicator.style.display = 'block';
+            
+            let secondsLeft = CONFIG.AUDIO_DELAY / 1000;
+            delayIndicator.textContent = `Audio en ${secondsLeft}s...`;
+            
+            // Contador regresivo
+            const countdown = setInterval(() => {
+                secondsLeft--;
+                if (secondsLeft > 0) {
+                    delayIndicator.textContent = `Audio en ${secondsLeft}s...`;
+                }
+            }, 1000);
+            
+            // Timer principal
+            delayTimer = setTimeout(() => {
+                // Activar audio
+                if (arVideo) {
+                    arVideo.muted = false;
+                    soundBtn.textContent = '🔊';
+                    
+                    delayIndicator.textContent = '✅ Audio activado';
+                    delayIndicator.style.borderColor = '#4CAF50';
+                    
+                    // Ocultar después de 2 segundos
+                    setTimeout(() => {
+                        delayIndicator.style.display = 'none';
+                    }, 2000);
+                }
+                
+                clearInterval(countdown);
+                delayTimer = null;
+            }, CONFIG.AUDIO_DELAY);
+        }
+
+        // 6. Mostrar mensaje temporal
+        function showDelayMessage(text, duration) {
+            delayIndicator.textContent = text;
+            delayIndicator.style.display = 'block';
+            delayIndicator.style.borderColor = '#FF9800';
+            
+            setTimeout(() => {
+                delayIndicator.style.display = 'none';
+            }, duration);
+        }
+
+        // 7. Cerrar experiencia
+        function closeARExperience() {
+            console.log("🚪 Cerrando AR...");
+            
+            // Detener timers
+            if (delayTimer) {
+                clearTimeout(delayTimer);
+                delayTimer = null;
+            }
+            
+            // Pausar video
+            if (arVideo) {
+                arVideo.pause();
+                arVideo.currentTime = 0;
+                arVideo.muted = true;
+            }
+            
+            // Limpiar cámara
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(track => track.stop());
+                cameraStream = null;
+            }
+            
+            // Ocultar controles
+            closeBtn.style.display = 'none';
+            soundBtn.style.display = 'none';
+            delayIndicator.style.display = 'none';
+            
+            // Limpiar escena
+            arScene.innerHTML = '';
+            
+            // Mostrar pantalla inicial
+            permissionScreen.style.display = 'flex';
+            soundBtn.textContent = '🔇';
+            soundEnabled = false;
+        }
+
+        // 8. Demo sin cámara (para testing)
+        function showDemoWithoutCamera() {
+            permissionScreen.style.display = 'none';
+            loadingScreen.style.display = 'flex';
+            
+            setTimeout(() => {
+                loadingScreen.style.display = 'none';
+                alert("Modo demo activado. En el modo real, la cámara se activaría.");
+                initARExperience();
+            }, 1500);
+        }
+
+        // ================= EVENT LISTENERS =================
+        
+        // Botón principal: Permitir cámara
+        allowCameraBtn.addEventListener('click', requestCameraPermission);
+        
+        // Botón alternativo: Demo sin cámara
+        testOnlyBtn.addEventListener('click', showDemoWithoutCamera);
+        
+        // Controles AR
+        closeBtn.addEventListener('click', closeARExperience);
+        soundBtn.addEventListener('click', toggleSound);
+        
+        // Teclado shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeARExperience();
+            if (e.key === ' ' && arVideo) toggleSound();
+        });
+
+        // ================= DETECCIÓN DE PLATAFORMA =================
+        function detectPlatform() {
+            const userAgent = navigator.userAgent;
+            
+            if (/Android/i.test(userAgent)) {
+                console.log("📱 Dispositivo Android detectado");
+                return 'android';
+            } else if (/iPhone|iPad|iPod/i.test(userAgent)) {
+                console.log("📱 Dispositivo iOS detectado");
+                return 'ios';
+            } else {
+                console.log("💻 Computadora detectada");
+                return 'desktop';
+            }
+        }
+
+        // Detectar plataforma al cargar
+        const platform = detectPlatform();
+        
+        // Ajustar mensajes según plataforma
+        if (platform === 'android') {
+            document.querySelector('.permission-text').innerHTML += 
+                '<br><br><strong>En Android:</strong> Permite la cámara cuando aparezca el diálogo del sistema.';
+        } else if (platform === 'ios') {
+            document.querySelector('.permission-text').innerHTML += 
+                '<br><br><strong>En iOS:</strong> Toca "Permitir" cuando Safari lo solicite.';
+        }
+
+        // ================= VERIFICACIÓN INICIAL =================
+        console.log("🚀 AR Instantáneo cargado");
+        console.log("📹 Video URL:", CONFIG.VIDEO_URL);
+        console.log("🎯 Marcador:", CONFIG.MARKER_FILE);
+        console.log("🎚️ Retardo audio:", CONFIG.AUDIO_DELAY + "ms");
+    </script>
+</body>
+</html>
